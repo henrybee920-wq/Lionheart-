@@ -1,0 +1,788 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile synchronized from Firebase Auth without privilege fields.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted administrator marker document.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "SellerPrivateProfile": {
+      "title": "SellerPrivateProfile",
+      "description": "Pan-African seller profile with private payout credentials, country, default currency, and accepted payment offers.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "businessName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "countryCode": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 2,
+          "pattern": "^[A-Z]{2}$"
+        },
+        "defaultCurrency": {
+          "type": "string",
+          "enum": ["XAF", "XOF", "NGN", "GHS", "KES", "UGX", "TZS", "ZAR", "RWF", "EGP"]
+        },
+        "phoneE164": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 20,
+          "pattern": "^\\+[1-9][0-9]{6,15}$"
+        },
+        "momoProvider": {
+          "type": "string",
+          "enum": [
+            "MTN_MOMO",
+            "ORANGE_MONEY",
+            "MPESA",
+            "AIRTEL_MONEY",
+            "WAVE",
+            "MOOV_MONEY",
+            "TELECEL_CASH",
+            "BANK_TRANSFER",
+            "CARD_VISA_MASTERCARD",
+            "USSD_BANK"
+          ]
+        },
+        "acceptedPaymentMethods": {
+          "type": "array",
+          "description": "Bounded list of up to 10 payment offers enabled for buyers."
+        },
+        "momoAccountNumber": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9+\\-]{6,32}$"
+        },
+        "isVerified": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerUid",
+        "fullName",
+        "businessName",
+        "phoneE164",
+        "momoProvider",
+        "momoAccountNumber",
+        "isVerified",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SellerStorefront": {
+      "title": "SellerStorefront",
+      "description": "Non-PII public seller storefront summary for buyers across Africa.",
+      "type": "object",
+      "properties": {
+        "sellerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "businessName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "countryCode": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 2,
+          "pattern": "^[A-Z]{2}$"
+        },
+        "defaultCurrency": {
+          "type": "string",
+          "enum": ["XAF", "XOF", "NGN", "GHS", "KES", "UGX", "TZS", "ZAR", "RWF", "EGP"]
+        },
+        "momoProvider": {
+          "type": "string",
+          "enum": [
+            "MTN_MOMO",
+            "ORANGE_MONEY",
+            "MPESA",
+            "AIRTEL_MONEY",
+            "WAVE",
+            "MOOV_MONEY",
+            "TELECEL_CASH",
+            "BANK_TRANSFER",
+            "CARD_VISA_MASTERCARD",
+            "USSD_BANK"
+          ]
+        },
+        "acceptedPaymentMethods": {
+          "type": "array"
+        },
+        "isVerified": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "sellerId",
+        "ownerUid",
+        "businessName",
+        "momoProvider",
+        "isVerified",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EscrowOrder": {
+      "title": "EscrowOrder",
+      "description": "Escrow order with multi-currency minor-unit African monetary invariants and multi-rail payment offers.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 20,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "sellerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sellerOwnerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sellerBusinessName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "countryCode": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 2,
+          "pattern": "^[A-Z]{2}$"
+        },
+        "itemTitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "itemAmountMinor": {
+          "type": "integer"
+        },
+        "deliveryFeeMinor": {
+          "type": "integer"
+        },
+        "platformFeeMinor": {
+          "type": "integer"
+        },
+        "totalBuyerPaysMinor": {
+          "type": "integer"
+        },
+        "sellerPayoutMinor": {
+          "type": "integer"
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["XAF", "XOF", "NGN", "GHS", "KES", "UGX", "TZS", "ZAR", "RWF", "EGP"]
+        },
+        "acceptedPaymentMethods": {
+          "type": "array"
+        },
+        "buyerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "buyerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "buyerPhoneE164": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 20,
+          "pattern": "^\\+[1-9][0-9]{6,15}$"
+        },
+        "buyerMomoProvider": {
+          "type": "string",
+          "enum": [
+            "MTN_MOMO",
+            "ORANGE_MONEY",
+            "MPESA",
+            "AIRTEL_MONEY",
+            "WAVE",
+            "MOOV_MONEY",
+            "TELECEL_CASH",
+            "BANK_TRANSFER",
+            "CARD_VISA_MASTERCARD",
+            "USSD_BANK"
+          ]
+        },
+        "deliveryPinHash": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]+$"
+        },
+        "deliveryPinSalt": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "autoReleaseAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "CREATED",
+            "PAYMENT_PENDING",
+            "ESCROW_HELD",
+            "IN_TRANSIT",
+            "COMPLETED_RELEASED",
+            "DISPUTED",
+            "REFUNDED",
+            "EXPIRED",
+            "PAYMENT_FAILED"
+          ]
+        },
+        "disputeReason": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "completedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "orderCode",
+        "sellerId",
+        "sellerOwnerUid",
+        "sellerBusinessName",
+        "itemTitle",
+        "itemAmountMinor",
+        "deliveryFeeMinor",
+        "platformFeeMinor",
+        "totalBuyerPaysMinor",
+        "sellerPayoutMinor",
+        "currency",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PaymentLink": {
+      "title": "PaymentLink",
+      "description": "Non-PII checkout payment link summary indexed by orderCode with accepted payment offers.",
+      "type": "object",
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 20,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "sellerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sellerOwnerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sellerBusinessName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "countryCode": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 2,
+          "pattern": "^[A-Z]{2}$"
+        },
+        "sellerMomoProvider": {
+          "type": "string",
+          "enum": [
+            "MTN_MOMO",
+            "ORANGE_MONEY",
+            "MPESA",
+            "AIRTEL_MONEY",
+            "WAVE",
+            "MOOV_MONEY",
+            "TELECEL_CASH",
+            "BANK_TRANSFER",
+            "CARD_VISA_MASTERCARD",
+            "USSD_BANK"
+          ]
+        },
+        "acceptedPaymentMethods": {
+          "type": "array"
+        },
+        "itemTitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "itemAmountMinor": {
+          "type": "integer"
+        },
+        "deliveryFeeMinor": {
+          "type": "integer"
+        },
+        "platformFeeMinor": {
+          "type": "integer"
+        },
+        "totalBuyerPaysMinor": {
+          "type": "integer"
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["XAF", "XOF", "NGN", "GHS", "KES", "UGX", "TZS", "ZAR", "RWF", "EGP"]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "CREATED",
+            "PAYMENT_PENDING",
+            "ESCROW_HELD",
+            "IN_TRANSIT",
+            "COMPLETED_RELEASED",
+            "DISPUTED",
+            "REFUNDED",
+            "EXPIRED",
+            "PAYMENT_FAILED"
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "orderId",
+        "orderCode",
+        "sellerId",
+        "sellerOwnerUid",
+        "sellerBusinessName",
+        "sellerMomoProvider",
+        "itemTitle",
+        "itemAmountMinor",
+        "deliveryFeeMinor",
+        "platformFeeMinor",
+        "totalBuyerPaysMinor",
+        "currency",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OrderStatusHistory": {
+      "title": "OrderStatusHistory",
+      "description": "Append-only audit trail of order status transitions.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fromStatus": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "toStatus": {
+          "type": "string",
+          "enum": [
+            "CREATED",
+            "PAYMENT_PENDING",
+            "ESCROW_HELD",
+            "IN_TRANSIT",
+            "COMPLETED_RELEASED",
+            "DISPUTED",
+            "REFUNDED",
+            "EXPIRED",
+            "PAYMENT_FAILED"
+          ]
+        },
+        "actorType": {
+          "type": "string",
+          "enum": ["BUYER", "SELLER", "RIDER", "SYSTEM", "ADMIN"]
+        },
+        "actorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "orderId", "toStatus", "actorType", "actorId", "reason", "createdAt"]
+    },
+    "LedgerEntry": {
+      "title": "LedgerEntry",
+      "description": "Append-only multi-currency financial ledger entry for escrow holds, fees, payouts, and refunds.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 20,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "sellerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sellerOwnerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "buyerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "entryType": {
+          "type": "string",
+          "enum": ["ESCROW_HOLD", "PLATFORM_FEE", "SELLER_PAYOUT", "BUYER_REFUND"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING", "SETTLED", "FAILED"]
+        },
+        "amountMinor": {
+          "type": "integer"
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["XAF", "XOF", "NGN", "GHS", "KES", "UGX", "TZS", "ZAR", "RWF", "EGP"]
+        },
+        "providerReference": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "settledAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "orderId",
+        "orderCode",
+        "sellerId",
+        "sellerOwnerUid",
+        "buyerUid",
+        "entryType",
+        "status",
+        "amountMinor",
+        "currency",
+        "providerReference",
+        "notes",
+        "createdAt"
+      ]
+    },
+    "WebhookEvent": {
+      "title": "WebhookEvent",
+      "description": "Idempotent provider webhook log keyed by provider and providerEventId across African payment rails.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "provider": {
+          "type": "string",
+          "enum": [
+            "MTN_MOMO",
+            "ORANGE_MONEY",
+            "MPESA",
+            "AIRTEL_MONEY",
+            "WAVE",
+            "MOOV_MONEY",
+            "TELECEL_CASH",
+            "BANK_TRANSFER",
+            "CARD_VISA_MASTERCARD",
+            "USSD_BANK"
+          ]
+        },
+        "providerEventId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 20,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "eventType": {
+          "type": "string",
+          "enum": [
+            "COLLECTION_SUCCEEDED",
+            "COLLECTION_FAILED",
+            "DISBURSEMENT_SETTLED",
+            "REFUND_SETTLED"
+          ]
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "transactionId": { "type": "string", "maxLength": 80 },
+            "amountMinor": { "type": "integer" },
+            "currency": {
+              "type": "string",
+              "enum": ["XAF", "XOF", "NGN", "GHS", "KES", "UGX", "TZS", "ZAR", "RWF", "EGP"]
+            },
+            "statusMessage": { "type": "string", "maxLength": 200 }
+          }
+        },
+        "processedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerUid",
+        "provider",
+        "providerEventId",
+        "orderId",
+        "orderCode",
+        "eventType",
+        "payload",
+        "processedAt",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private authenticated user profiles keyed by Firebase Auth UID."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted administrator registry keyed by Firebase Auth UID."
+    },
+    "/sellers/{sellerId}": {
+      "schema": { "$ref": "#/entities/SellerPrivateProfile" },
+      "description": "Private seller vendor records containing phone and payout account details."
+    },
+    "/seller_storefronts/{sellerId}": {
+      "schema": { "$ref": "#/entities/SellerStorefront" },
+      "description": "Non-PII public seller storefront directory for checkout verification."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/EscrowOrder" },
+      "description": "Escrow order records with buyer/seller access isolation and strict state machine."
+    },
+    "/orders/{orderId}/status_history/{historyId}": {
+      "schema": { "$ref": "#/entities/OrderStatusHistory" },
+      "description": "Append-only order state transition audit log."
+    },
+    "/payment_links/{orderCode}": {
+      "schema": { "$ref": "#/entities/PaymentLink" },
+      "description": "Non-PII checkout link lookup indexed by human-readable orderCode."
+    },
+    "/ledger_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/LedgerEntry" },
+      "description": "Immutable financial ledger entries for escrow holds, fees, payouts, and refunds."
+    },
+    "/webhook_events/{eventId}": {
+      "schema": { "$ref": "#/entities/WebhookEvent" },
+      "description": "Idempotent pan-African payment gateway webhook audit trail."
+    }
+  }
+}

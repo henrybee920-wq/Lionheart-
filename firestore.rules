@@ -1,0 +1,659 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Hardened Primitives
+    // -------------------------------------------------------------------------
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'henrybee920@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidOrderCode(code) {
+      return code is string && code.size() >= 4 && code.size() <= 20 && code.matches('^[A-Z0-9\\-]+$');
+    }
+
+    function isValidPhoneE164(phone) {
+      return phone is string && phone.size() >= 8 && phone.size() <= 20 && phone.matches('^\\+[1-9][0-9]{6,15}$');
+    }
+
+    function isValidCountryCode(code) {
+      return code is string && code.size() == 2 && code.matches('^[A-Z]{2}$');
+    }
+
+    function isValidCurrency(currency) {
+      return currency is string && currency in [
+        'XAF', 'XOF', 'NGN', 'GHS', 'KES', 'UGX', 'TZS', 'ZAR', 'RWF', 'EGP'
+      ];
+    }
+
+    function isValidProvider(provider) {
+      return provider is string && provider in [
+        'MTN_MOMO',
+        'ORANGE_MONEY',
+        'MPESA',
+        'AIRTEL_MONEY',
+        'WAVE',
+        'MOOV_MONEY',
+        'TELECEL_CASH',
+        'BANK_TRANSFER',
+        'CARD_VISA_MASTERCARD',
+        'USSD_BANK'
+      ];
+    }
+
+    function isValidPaymentMethodList(methods) {
+      return methods is list
+        && methods.size() >= 1
+        && methods.size() <= 10
+        && methods[0] is string
+        && methods.hasOnly([
+          'MTN_MOMO',
+          'ORANGE_MONEY',
+          'MPESA',
+          'AIRTEL_MONEY',
+          'WAVE',
+          'MOOV_MONEY',
+          'TELECEL_CASH',
+          'BANK_TRANSFER',
+          'CARD_VISA_MASTERCARD',
+          'USSD_BANK'
+        ]);
+    }
+
+    function isValidOrderStatus(status) {
+      return status is string && status in [
+        'CREATED',
+        'PAYMENT_PENDING',
+        'ESCROW_HELD',
+        'IN_TRANSIT',
+        'COMPLETED_RELEASED',
+        'DISPUTED',
+        'REFUNDED',
+        'EXPIRED',
+        'PAYMENT_FAILED'
+      ];
+    }
+
+    function isTerminalOrderStatus(status) {
+      return status in ['COMPLETED_RELEASED', 'REFUNDED', 'EXPIRED'];
+    }
+
+    function canAccessOrderData(orderData) {
+      return orderData.sellerOwnerUid == request.auth.uid ||
+        ('buyerUid' in orderData && orderData.buyerUid == request.auth.uid) ||
+        isAdmin();
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // -------------------------------------------------------------------------
+
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.uid == uid
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSellerPrivate(data, sellerId) {
+      return data.keys().hasAll([
+          'id', 'ownerUid', 'fullName', 'businessName', 'phoneE164',
+          'momoProvider', 'momoAccountNumber', 'isVerified', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerUid', 'fullName', 'businessName', 'countryCode', 'defaultCurrency',
+          'phoneE164', 'momoProvider', 'acceptedPaymentMethods', 'momoAccountNumber',
+          'isVerified', 'createdAt', 'updatedAt'
+        ])
+        && data.id == sellerId
+        && isValidId(data.id)
+        && isValidId(data.ownerUid)
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100
+        && data.businessName is string && data.businessName.size() >= 2 && data.businessName.size() <= 120
+        && (!('countryCode' in data) || isValidCountryCode(data.countryCode))
+        && (!('defaultCurrency' in data) || isValidCurrency(data.defaultCurrency))
+        && isValidPhoneE164(data.phoneE164)
+        && isValidProvider(data.momoProvider)
+        && (!('acceptedPaymentMethods' in data) || isValidPaymentMethodList(data.acceptedPaymentMethods))
+        && data.momoAccountNumber is string && data.momoAccountNumber.size() >= 6 && data.momoAccountNumber.size() <= 32
+        && data.momoAccountNumber.matches('^[a-zA-Z0-9+\\-]{6,32}$')
+        && data.isVerified is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSellerStorefront(data, sellerId) {
+      return data.keys().hasAll([
+          'sellerId', 'ownerUid', 'businessName', 'momoProvider', 'isVerified', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'sellerId', 'ownerUid', 'businessName', 'countryCode', 'defaultCurrency',
+          'momoProvider', 'acceptedPaymentMethods', 'isVerified', 'createdAt', 'updatedAt'
+        ])
+        && data.sellerId == sellerId
+        && isValidId(data.sellerId)
+        && isValidId(data.ownerUid)
+        && data.businessName is string && data.businessName.size() >= 2 && data.businessName.size() <= 120
+        && (!('countryCode' in data) || isValidCountryCode(data.countryCode))
+        && (!('defaultCurrency' in data) || isValidCurrency(data.defaultCurrency))
+        && isValidProvider(data.momoProvider)
+        && (!('acceptedPaymentMethods' in data) || isValidPaymentMethodList(data.acceptedPaymentMethods))
+        && data.isVerified is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrderOptionalFields(data) {
+      return (!('countryCode' in data) || isValidCountryCode(data.countryCode))
+        && (!('acceptedPaymentMethods' in data) || isValidPaymentMethodList(data.acceptedPaymentMethods))
+        && (!('buyerUid' in data) || isValidId(data.buyerUid))
+        && (!('buyerName' in data) || (data.buyerName is string && data.buyerName.size() >= 2 && data.buyerName.size() <= 100))
+        && (!('buyerPhoneE164' in data) || isValidPhoneE164(data.buyerPhoneE164))
+        && (!('buyerMomoProvider' in data) || isValidProvider(data.buyerMomoProvider))
+        && (!('deliveryPinHash' in data) || (data.deliveryPinHash is string && data.deliveryPinHash.size() >= 32 && data.deliveryPinHash.size() <= 128 && data.deliveryPinHash.matches('^[a-f0-9]+$')))
+        && (!('deliveryPinSalt' in data) || (data.deliveryPinSalt is string && data.deliveryPinSalt.size() >= 8 && data.deliveryPinSalt.size() <= 64 && data.deliveryPinSalt.matches('^[a-zA-Z0-9_\\-]+$')))
+        && (!('autoReleaseAt' in data) || data.autoReleaseAt is timestamp)
+        && (!('disputeReason' in data) || (data.disputeReason is string && data.disputeReason.size() >= 4 && data.disputeReason.size() <= 500))
+        && (!('completedAt' in data) || data.completedAt is timestamp);
+    }
+
+    function isValidOrder(data, orderId) {
+      return data.keys().hasAll([
+          'id', 'orderCode', 'sellerId', 'sellerOwnerUid', 'sellerBusinessName',
+          'itemTitle', 'itemAmountMinor', 'deliveryFeeMinor', 'platformFeeMinor',
+          'totalBuyerPaysMinor', 'sellerPayoutMinor', 'currency', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'orderCode', 'sellerId', 'sellerOwnerUid', 'sellerBusinessName',
+          'countryCode', 'acceptedPaymentMethods',
+          'itemTitle', 'itemAmountMinor', 'deliveryFeeMinor', 'platformFeeMinor',
+          'totalBuyerPaysMinor', 'sellerPayoutMinor', 'currency', 'status',
+          'buyerUid', 'buyerName', 'buyerPhoneE164', 'buyerMomoProvider',
+          'deliveryPinHash', 'deliveryPinSalt', 'autoReleaseAt', 'disputeReason',
+          'createdAt', 'updatedAt', 'completedAt'
+        ])
+        && data.id == orderId
+        && isValidId(data.id)
+        && isValidOrderCode(data.orderCode)
+        && isValidId(data.sellerId)
+        && isValidId(data.sellerOwnerUid)
+        && data.sellerBusinessName is string && data.sellerBusinessName.size() >= 2 && data.sellerBusinessName.size() <= 120
+        && data.itemTitle is string && data.itemTitle.size() >= 2 && data.itemTitle.size() <= 160
+        && data.itemAmountMinor is int && data.itemAmountMinor > 0
+        && data.deliveryFeeMinor is int && data.deliveryFeeMinor >= 0
+        && data.platformFeeMinor is int && data.platformFeeMinor >= 0
+        && data.totalBuyerPaysMinor is int
+        && data.totalBuyerPaysMinor == data.itemAmountMinor + data.deliveryFeeMinor + data.platformFeeMinor
+        && data.sellerPayoutMinor is int && data.sellerPayoutMinor >= 0
+        && data.sellerPayoutMinor <= data.itemAmountMinor + data.deliveryFeeMinor
+        && isValidCurrency(data.currency)
+        && isValidOrderStatus(data.status)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidOrderOptionalFields(data);
+    }
+
+    function isValidPaymentLink(data, orderCode) {
+      return data.keys().hasAll([
+          'orderId', 'orderCode', 'sellerId', 'sellerOwnerUid', 'sellerBusinessName',
+          'sellerMomoProvider', 'itemTitle', 'itemAmountMinor', 'deliveryFeeMinor',
+          'platformFeeMinor', 'totalBuyerPaysMinor', 'currency', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'orderId', 'orderCode', 'sellerId', 'sellerOwnerUid', 'sellerBusinessName',
+          'countryCode', 'sellerMomoProvider', 'acceptedPaymentMethods',
+          'itemTitle', 'itemAmountMinor', 'deliveryFeeMinor',
+          'platformFeeMinor', 'totalBuyerPaysMinor', 'currency', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.orderId)
+        && data.orderCode == orderCode
+        && isValidOrderCode(data.orderCode)
+        && isValidId(data.sellerId)
+        && isValidId(data.sellerOwnerUid)
+        && data.sellerBusinessName is string && data.sellerBusinessName.size() >= 2 && data.sellerBusinessName.size() <= 120
+        && (!('countryCode' in data) || isValidCountryCode(data.countryCode))
+        && isValidProvider(data.sellerMomoProvider)
+        && (!('acceptedPaymentMethods' in data) || isValidPaymentMethodList(data.acceptedPaymentMethods))
+        && data.itemTitle is string && data.itemTitle.size() >= 2 && data.itemTitle.size() <= 160
+        && data.itemAmountMinor is int && data.itemAmountMinor > 0
+        && data.deliveryFeeMinor is int && data.deliveryFeeMinor >= 0
+        && data.platformFeeMinor is int && data.platformFeeMinor >= 0
+        && data.totalBuyerPaysMinor is int
+        && data.totalBuyerPaysMinor == data.itemAmountMinor + data.deliveryFeeMinor + data.platformFeeMinor
+        && isValidCurrency(data.currency)
+        && isValidOrderStatus(data.status)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStatusHistory(data, orderId, historyId) {
+      return data.keys().hasAll([
+          'id', 'orderId', 'toStatus', 'actorType', 'actorId', 'reason', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'orderId', 'fromStatus', 'toStatus', 'actorType', 'actorId', 'reason', 'createdAt'
+        ])
+        && data.id == historyId
+        && isValidId(data.id)
+        && data.orderId == orderId
+        && isValidId(data.orderId)
+        && (!('fromStatus' in data) || isValidOrderStatus(data.fromStatus))
+        && isValidOrderStatus(data.toStatus)
+        && data.actorType in ['BUYER', 'SELLER', 'RIDER', 'SYSTEM', 'ADMIN']
+        && data.actorId is string && data.actorId.size() >= 1 && data.actorId.size() <= 128
+        && data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 300
+        && data.createdAt is timestamp;
+    }
+
+    function isValidLedgerEntry(data, entryId) {
+      return data.keys().hasAll([
+          'id', 'orderId', 'orderCode', 'sellerId', 'sellerOwnerUid', 'buyerUid',
+          'entryType', 'status', 'amountMinor', 'currency', 'providerReference',
+          'notes', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'orderId', 'orderCode', 'sellerId', 'sellerOwnerUid', 'buyerUid',
+          'entryType', 'status', 'amountMinor', 'currency', 'providerReference',
+          'notes', 'createdAt', 'settledAt'
+        ])
+        && data.id == entryId
+        && isValidId(data.id)
+        && isValidId(data.orderId)
+        && isValidOrderCode(data.orderCode)
+        && isValidId(data.sellerId)
+        && isValidId(data.sellerOwnerUid)
+        && isValidId(data.buyerUid)
+        && data.entryType in ['ESCROW_HOLD', 'PLATFORM_FEE', 'SELLER_PAYOUT', 'BUYER_REFUND']
+        && data.status in ['PENDING', 'SETTLED', 'FAILED']
+        && data.amountMinor is int && data.amountMinor > 0
+        && isValidCurrency(data.currency)
+        && data.providerReference is string && data.providerReference.size() >= 3 && data.providerReference.size() <= 120
+        && data.notes is string && data.notes.size() >= 1 && data.notes.size() <= 300
+        && data.createdAt is timestamp
+        && (!('settledAt' in data) || data.settledAt is timestamp);
+    }
+
+    function isValidWebhookEvent(data, eventId) {
+      return data.keys().hasAll([
+          'id', 'ownerUid', 'provider', 'providerEventId', 'orderId', 'orderCode',
+          'eventType', 'payload', 'processedAt', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerUid', 'provider', 'providerEventId', 'orderId', 'orderCode',
+          'eventType', 'payload', 'processedAt', 'createdAt'
+        ])
+        && data.id == eventId
+        && isValidId(data.id)
+        && isValidId(data.ownerUid)
+        && isValidProvider(data.provider)
+        && isValidId(data.providerEventId)
+        && isValidId(data.orderId)
+        && isValidOrderCode(data.orderCode)
+        && data.eventType in [
+          'COLLECTION_SUCCEEDED',
+          'COLLECTION_FAILED',
+          'DISBURSEMENT_SETTLED',
+          'REFUND_SETTLED'
+        ]
+        && data.payload is map
+        && data.payload.keys().hasAll(['transactionId', 'amountMinor', 'currency', 'statusMessage'])
+        && data.payload.keys().hasOnly(['transactionId', 'amountMinor', 'currency', 'statusMessage'])
+        && data.payload.transactionId is string && data.payload.transactionId.size() <= 80
+        && data.payload.amountMinor is int && data.payload.amountMinor > 0
+        && isValidCurrency(data.payload.currency)
+        && data.payload.statusMessage is string && data.payload.statusMessage.size() <= 200
+        && data.processedAt is timestamp
+        && data.createdAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && (request.auth.uid == userId || isAdmin())
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    match /sellers/{sellerId} {
+      allow get: if isSignedIn() && isValidId(sellerId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser()
+        && isValidId(sellerId)
+        && isValidSellerPrivate(incoming(), sellerId)
+        && incoming().ownerUid == request.auth.uid
+        && (incoming().isVerified == false || isAdmin())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/seller_storefronts/$(sellerId));
+      allow update: if isVerifiedUser()
+        && isValidId(sellerId)
+        && isValidSellerPrivate(incoming(), sellerId)
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['isVerified', 'updatedAt'])) ||
+          (existing().ownerUid == request.auth.uid && incoming().isVerified == existing().isVerified &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'businessName', 'countryCode', 'defaultCurrency',
+              'phoneE164', 'momoProvider', 'acceptedPaymentMethods', 'momoAccountNumber', 'updatedAt'
+            ]))
+        );
+      allow delete: if false;
+    }
+
+    match /seller_storefronts/{sellerId} {
+      allow get: if isSignedIn() && isValidId(sellerId);
+      allow list: if isSignedIn() && (resource.data.isVerified == true || resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser()
+        && isValidId(sellerId)
+        && isValidSellerStorefront(incoming(), sellerId)
+        && incoming().ownerUid == request.auth.uid
+        && (incoming().isVerified == false || isAdmin())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/sellers/$(sellerId));
+      allow update: if isVerifiedUser()
+        && isValidId(sellerId)
+        && isValidSellerStorefront(incoming(), sellerId)
+        && incoming().sellerId == existing().sellerId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['isVerified', 'updatedAt'])) ||
+          (existing().ownerUid == request.auth.uid && incoming().isVerified == existing().isVerified &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'businessName', 'countryCode', 'defaultCurrency',
+              'momoProvider', 'acceptedPaymentMethods', 'updatedAt'
+            ]))
+        );
+      allow delete: if false;
+    }
+
+    match /orders/{orderId} {
+      allow get: if isSignedIn() && isValidId(orderId) && canAccessOrderData(existing());
+      allow list: if isSignedIn() && canAccessOrderData(resource.data);
+      allow create: if isVerifiedUser()
+        && isValidId(orderId)
+        && isValidOrder(incoming(), orderId)
+        && incoming().sellerOwnerUid == request.auth.uid
+        && incoming().status == 'CREATED'
+        && !('buyerUid' in incoming())
+        && !('completedAt' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/sellers/$(incoming().sellerId))
+        && get(/databases/$(database)/documents/sellers/$(incoming().sellerId)).data.ownerUid == request.auth.uid
+        && existsAfter(/databases/$(database)/documents/payment_links/$(incoming().orderCode));
+
+      allow update: if isVerifiedUser()
+        && isValidId(orderId)
+        && isValidOrder(incoming(), orderId)
+        && incoming().id == existing().id
+        && incoming().orderCode == existing().orderCode
+        && incoming().sellerId == existing().sellerId
+        && incoming().sellerOwnerUid == existing().sellerOwnerUid
+        && incoming().sellerBusinessName == existing().sellerBusinessName
+        && incoming().itemTitle == existing().itemTitle
+        && incoming().itemAmountMinor == existing().itemAmountMinor
+        && incoming().deliveryFeeMinor == existing().deliveryFeeMinor
+        && incoming().platformFeeMinor == existing().platformFeeMinor
+        && incoming().totalBuyerPaysMinor == existing().totalBuyerPaysMinor
+        && incoming().sellerPayoutMinor == existing().sellerPayoutMinor
+        && incoming().currency == existing().currency
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'disputeReason', 'completedAt', 'updatedAt'])
+          ) ||
+          (
+            !isTerminalOrderStatus(existing().status) && (
+              // Action 1: Buyer initiates payment on any accepted offer (CREATED -> PAYMENT_PENDING)
+              (
+                existing().status == 'CREATED'
+                && incoming().status == 'PAYMENT_PENDING'
+                && incoming().buyerUid == request.auth.uid
+                && ('buyerName' in incoming())
+                && ('buyerPhoneE164' in incoming())
+                && ('buyerMomoProvider' in incoming())
+                && ('deliveryPinHash' in incoming())
+                && ('deliveryPinSalt' in incoming())
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'buyerUid', 'buyerName', 'buyerPhoneE164', 'buyerMomoProvider',
+                  'deliveryPinHash', 'deliveryPinSalt', 'status', 'updatedAt'
+                ])
+              ) ||
+              // Action 2: Payment confirmation or failure (PAYMENT_PENDING -> ESCROW_HELD | PAYMENT_FAILED)
+              (
+                existing().status == 'PAYMENT_PENDING'
+                && incoming().status in ['ESCROW_HELD', 'PAYMENT_FAILED']
+                && ('buyerUid' in existing())
+                && incoming().buyerUid == existing().buyerUid
+                && (existing().buyerUid == request.auth.uid || existing().sellerOwnerUid == request.auth.uid)
+                && incoming().deliveryPinHash == existing().deliveryPinHash
+                && incoming().deliveryPinSalt == existing().deliveryPinSalt
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+              ) ||
+              // Action 3: Retry failed payment or switch payment method (PAYMENT_FAILED -> PAYMENT_PENDING)
+              (
+                existing().status == 'PAYMENT_FAILED'
+                && incoming().status == 'PAYMENT_PENDING'
+                && ('buyerUid' in existing())
+                && incoming().buyerUid == existing().buyerUid
+                && existing().buyerUid == request.auth.uid
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'buyerMomoProvider', 'updatedAt'])
+              ) ||
+              // Action 4: Seller dispatches order (ESCROW_HELD -> IN_TRANSIT)
+              (
+                existing().status == 'ESCROW_HELD'
+                && incoming().status == 'IN_TRANSIT'
+                && existing().sellerOwnerUid == request.auth.uid
+                && ('autoReleaseAt' in incoming())
+                && incoming().deliveryPinHash == existing().deliveryPinHash
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'autoReleaseAt', 'updatedAt'])
+              ) ||
+              // Action 5: Delivery PIN verified & escrow released (IN_TRANSIT -> COMPLETED_RELEASED)
+              (
+                existing().status == 'IN_TRANSIT'
+                && incoming().status == 'COMPLETED_RELEASED'
+                && ('buyerUid' in existing())
+                && ('deliveryPinHash' in existing())
+                && ('deliveryPinSalt' in existing())
+                && (existing().sellerOwnerUid == request.auth.uid || existing().buyerUid == request.auth.uid)
+                && incoming().deliveryPinHash == existing().deliveryPinHash
+                && incoming().deliveryPinSalt == existing().deliveryPinSalt
+                && incoming().completedAt == request.time
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'completedAt', 'updatedAt'])
+              ) ||
+              // Action 6: Open dispute (ESCROW_HELD | IN_TRANSIT -> DISPUTED)
+              (
+                existing().status in ['ESCROW_HELD', 'IN_TRANSIT']
+                && incoming().status == 'DISPUTED'
+                && ('buyerUid' in existing())
+                && (existing().buyerUid == request.auth.uid || existing().sellerOwnerUid == request.auth.uid)
+                && ('disputeReason' in incoming())
+                && incoming().deliveryPinHash == existing().deliveryPinHash
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'disputeReason', 'updatedAt'])
+              ) ||
+              // Action 7: Seller issues voluntary refund on disputed order (DISPUTED -> REFUNDED)
+              (
+                existing().status == 'DISPUTED'
+                && incoming().status == 'REFUNDED'
+                && existing().sellerOwnerUid == request.auth.uid
+                && incoming().completedAt == request.time
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'completedAt', 'updatedAt'])
+              ) ||
+              // Action 8: Seller expires unpaid order (CREATED | PAYMENT_PENDING -> EXPIRED)
+              (
+                existing().status in ['CREATED', 'PAYMENT_PENDING']
+                && incoming().status == 'EXPIRED'
+                && existing().sellerOwnerUid == request.auth.uid
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+              )
+            )
+          )
+        );
+      allow delete: if false;
+
+      match /status_history/{historyId} {
+        allow get: if isSignedIn() && isValidId(orderId) && isValidId(historyId) &&
+          canAccessOrderData(get(/databases/$(database)/documents/orders/$(orderId)).data);
+        allow list: if isSignedIn() && isValidId(orderId) &&
+          canAccessOrderData(get(/databases/$(database)/documents/orders/$(orderId)).data);
+        allow create: if isVerifiedUser()
+          && isValidId(orderId)
+          && isValidId(historyId)
+          && isValidStatusHistory(incoming(), orderId, historyId)
+          && incoming().createdAt == request.time
+          && existsAfter(/databases/$(database)/documents/orders/$(orderId))
+          && canAccessOrderData(getAfter(/databases/$(database)/documents/orders/$(orderId)).data);
+        allow update, delete: if false;
+      }
+    }
+
+    match /payment_links/{orderCode} {
+      allow get: if isSignedIn() && isValidOrderCode(orderCode);
+      allow list: if isSignedIn() && (
+        resource.data.status == 'CREATED' ||
+        resource.data.sellerOwnerUid == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isVerifiedUser()
+        && isValidOrderCode(orderCode)
+        && isValidPaymentLink(incoming(), orderCode)
+        && incoming().sellerOwnerUid == request.auth.uid
+        && incoming().status == 'CREATED'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/orders/$(incoming().orderId));
+      allow update: if isVerifiedUser()
+        && isValidOrderCode(orderCode)
+        && isValidPaymentLink(incoming(), orderCode)
+        && incoming().orderId == existing().orderId
+        && incoming().orderCode == existing().orderCode
+        && incoming().sellerId == existing().sellerId
+        && incoming().sellerOwnerUid == existing().sellerOwnerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && existsAfter(/databases/$(database)/documents/orders/$(existing().orderId))
+        && getAfter(/databases/$(database)/documents/orders/$(existing().orderId)).data.status == incoming().status;
+      allow delete: if false;
+    }
+
+    match /ledger_entries/{entryId} {
+      allow get: if isSignedIn() && isValidId(entryId) && (
+        existing().sellerOwnerUid == request.auth.uid ||
+        existing().buyerUid == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.sellerOwnerUid == request.auth.uid ||
+        resource.data.buyerUid == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isVerifiedUser()
+        && isValidId(entryId)
+        && isValidLedgerEntry(incoming(), entryId)
+        && incoming().createdAt == request.time
+        && (incoming().sellerOwnerUid == request.auth.uid || incoming().buyerUid == request.auth.uid || isAdmin())
+        && existsAfter(/databases/$(database)/documents/orders/$(incoming().orderId));
+      allow update: if isVerifiedUser()
+        && isValidId(entryId)
+        && isValidLedgerEntry(incoming(), entryId)
+        && existing().status == 'PENDING'
+        && incoming().status in ['SETTLED', 'FAILED']
+        && incoming().id == existing().id
+        && incoming().orderId == existing().orderId
+        && incoming().orderCode == existing().orderCode
+        && incoming().sellerId == existing().sellerId
+        && incoming().sellerOwnerUid == existing().sellerOwnerUid
+        && incoming().buyerUid == existing().buyerUid
+        && incoming().entryType == existing().entryType
+        && incoming().amountMinor == existing().amountMinor
+        && incoming().currency == existing().currency
+        && incoming().createdAt == existing().createdAt
+        && incoming().settledAt == request.time
+        && (existing().sellerOwnerUid == request.auth.uid || existing().buyerUid == request.auth.uid || isAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'providerReference', 'settledAt']);
+      allow delete: if false;
+    }
+
+    match /webhook_events/{eventId} {
+      allow get: if isSignedIn() && isValidId(eventId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser()
+        && isValidId(eventId)
+        && isValidWebhookEvent(incoming(), eventId)
+        && (incoming().ownerUid == request.auth.uid || isAdmin())
+        && incoming().processedAt == request.time
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/orders/$(incoming().orderId));
+      allow update, delete: if false;
+    }
+  }
+}

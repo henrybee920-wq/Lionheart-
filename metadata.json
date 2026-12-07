@@ -1,0 +1,6 @@
+{
+  "name": "CauriEscrow",
+  "description": "Pan-African multi-rail escrow platform supporting Mobile Money (MTN MoMo, M-Pesa, Wave, Orange Money, Airtel Money), Bank Transfer, USSD, and Cards across 10 African currencies.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
